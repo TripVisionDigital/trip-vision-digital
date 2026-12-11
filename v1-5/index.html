@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#020914">
+<title>Trip Vision Digital V1.5 Digital Scene Rebuild</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+:root{--bg:#030b17;--bg2:#071424;--cyan:#6fdcff;--cyan2:#2ea9dc;--gold:#e7b95f;--gold2:#f5cf83;--red:#ff4050;--text:#ddf2ff;--muted:#99bfd5}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:Arial,system-ui,sans-serif;overflow:hidden}
+#map{position:fixed;inset:0;background:#03101c}
+.maplibregl-control-container{display:none}
+.overlay{position:fixed;inset:0;pointer-events:none;z-index:2}
+.shade{background:linear-gradient(180deg,rgba(2,8,20,.90),rgba(2,8,20,.28) 22%,rgba(2,8,20,.06) 36%,rgba(2,8,20,.0) 55%,rgba(2,8,20,.30) 74%,rgba(2,8,20,.93) 100%)}
+.horizon-wrap{position:fixed;left:0;right:0;top:8%;height:40%;z-index:3;pointer-events:none;opacity:.96}
+#horizonSvg{width:100%;height:100%;filter:drop-shadow(0 0 12px rgba(64,200,255,.15))}
+.brand{position:fixed;left:max(22px,env(safe-area-inset-left));top:max(22px,env(safe-area-inset-top));z-index:5;font-size:clamp(19px,3.5vw,32px);letter-spacing:1.8px;font-weight:700;text-shadow:0 3px 10px rgba(0,0,0,.8)}
+.brand b{color:var(--red)}
+.brand small{display:block;margin-top:8px;color:#77d8ff;font-weight:400;font-size:clamp(10px,1.2vw,14px);letter-spacing:7px}
+.brand .line{display:inline-block;width:50px;height:4px;background:#18d5ff;border-radius:2px;vertical-align:middle;margin-right:12px;box-shadow:0 0 10px rgba(24,213,255,.4)}
+.compass{position:fixed;right:max(24px,env(safe-area-inset-right));top:max(22px,env(safe-area-inset-top));z-index:5;text-align:right;color:#94e5ff;font-size:clamp(30px,3vw,42px);line-height:1}
+.compass small{display:block;color:#8ab6ca;font-size:10px;letter-spacing:2px;margin-top:6px}
+.compass svg{width:98px;height:40px;display:block;margin-left:auto;margin-top:6px}
+.hud{position:fixed;z-index:5;text-shadow:0 0 16px rgba(0,0,0,.65)}
+.hud.left{left:max(22px,env(safe-area-inset-left));bottom:max(38px,env(safe-area-inset-bottom))}
+.hud.right{right:max(22px,env(safe-area-inset-right));bottom:max(38px,env(safe-area-inset-bottom));text-align:right}
+.hud .speed{font-size:clamp(64px,8vw,114px);line-height:.92;font-weight:300;color:#d6f3ff;text-shadow:0 0 18px rgba(71,185,235,.22)}
+.hud .unit{font-size:clamp(17px,2vw,27px);color:#d9efff}
+.hud .place{margin-top:14px;font-size:clamp(22px,2vw,32px);letter-spacing:1px}
+.hud .pin{display:inline-block;width:18px;height:18px;border:2px solid #30d2ff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);margin-right:10px;position:relative;top:2px}
+.hud .pin:after{content:"";position:absolute;left:4px;top:4px;width:4px;height:4px;background:#30d2ff;border-radius:50%}
+.hud .line{height:3px;background:linear-gradient(90deg,var(--gold),#f9dd97);border-radius:3px;box-shadow:0 0 11px rgba(245,201,115,.26);margin:12px 0 14px}
+.hud.left .line{width:250px;max-width:30vw}
+.hud.right .line{width:210px;max-width:22vw;margin-left:auto}
+.hud .alt{font-size:clamp(42px,5vw,70px);font-weight:300}
+.hud .tiny{font-size:clamp(18px,1.7vw,24px);color:#d2ecfa}
+.bottomrow{display:flex;gap:16px;align-items:center;justify-content:flex-end;color:#bfe8f8;font-size:clamp(18px,1.7vw,24px)}
+.bottomrow .sep{opacity:.55}
+.road-overlay{position:fixed;inset:0;z-index:3;pointer-events:none}
+.road-overlay svg{width:100%;height:100%}
+.scene-buildings{position:fixed;inset:0;z-index:3;pointer-events:none}
+.scene-buildings .block{position:absolute;bottom:24%;width:170px;height:132px;border:2px solid rgba(113,221,255,.8);background:linear-gradient(180deg,rgba(111,220,255,.12),rgba(111,220,255,.03));box-shadow:0 0 20px rgba(44,170,224,.15), inset 0 0 20px rgba(111,220,255,.07)}
+.scene-buildings .block:before,.scene-buildings .block:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 34px,rgba(111,220,255,.25) 35px,transparent 36px),repeating-linear-gradient(0deg,transparent 0 34px,rgba(111,220,255,.18) 35px,transparent 36px)}
+.scene-buildings .b1{left:0;bottom:29%;width:220px;height:155px;opacity:.8}
+.scene-buildings .b2{left:125px;bottom:31%;width:120px;height:105px;opacity:.75}
+.scene-buildings .b3{right:0;bottom:30%;width:170px;height:120px;opacity:.78}
+.scene-buildings .b4{right:150px;bottom:30%;width:120px;height:96px;opacity:.72}
+#carWrap{position:fixed;left:50%;bottom:14%;transform:translateX(-50%);z-index:4;pointer-events:none;width:min(24vw,250px);min-width:160px}
+#carWrap svg{width:100%;height:auto;filter:drop-shadow(0 8px 14px rgba(0,0,0,.72)) drop-shadow(0 0 18px rgba(28,183,255,.12))}
+.status{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:6;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:min(96vw,980px)}
+.status button,.status .msg,.status .pill{pointer-events:auto}
+.status button{border:1px solid #315772;background:#071b2cd9;color:#e5f6ff;border-radius:10px;padding:10px 14px;font-size:13px;cursor:pointer}
+.status button.on{border-color:var(--gold);color:var(--gold)}
+.status .pill{padding:10px 14px;border-radius:999px;background:#071b2cd9;border:1px solid #315772;color:#9fd9ee;font-size:13px}
+.status .msg{padding:10px 14px;border-radius:999px;background:#061a29e8;border:1px solid #1f4f68;color:#b7e7f8;font-size:12px;max-width:420px;text-align:center}
+.reveal-settings{position:fixed;right:18px;top:76px;z-index:6;border:1px solid #2a556e;background:#071b2cd9;color:#9edff7;border-radius:10px;padding:7px 11px;font-size:12px;cursor:pointer}
+.panel{display:none;position:fixed;right:18px;top:114px;z-index:6;max-width:320px;background:#071b2ce8;border:1px solid #315772;border-radius:12px;padding:12px;pointer-events:auto}
+.panel.open{display:block}.panel h4{margin:0 0 10px;font-size:12px;letter-spacing:2px;color:#9edff7}.panel .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px}.panel button{border:1px solid #315772;background:#102740;color:#e5f6ff;border-radius:8px;padding:9px 11px;font-size:12px;cursor:pointer}.panel button.on{border-color:var(--gold);color:var(--gold)}
+#message{display:none}
+@media (max-width:920px){.scene-buildings .block{display:none}#carWrap{bottom:16%;width:min(34vw,230px)}.hud.left .line{width:170px}.hud.right .line{width:160px}.status{gap:7px}.status .msg{max-width:95vw}}
+@media (max-width:640px){.brand{font-size:20px}.brand small{font-size:9px;letter-spacing:4px}.compass{font-size:28px}.compass svg{width:82px;height:32px}.hud.left,.hud.right{bottom:92px}.hud.left .speed{font-size:58px}.hud .place{font-size:18px}.hud .alt{font-size:34px}.bottomrow{font-size:16px}.status{bottom:8px}#carWrap{bottom:18%;min-width:140px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="overlay shade"></div>
+<div class="horizon-wrap"><svg id="horizonSvg" viewBox="0 0 1600 420" preserveAspectRatio="none"></svg></div>
+<div class="road-overlay"><svg viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <defs>
+    <filter id="gGlow"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <linearGradient id="goldRoad" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#f5d17f"/><stop offset="0.8" stop-color="#e4b764"/><stop offset="1" stop-color="#fff2be"/></linearGradient>
+    <linearGradient id="blueLine" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#4ad5ff"/><stop offset="1" stop-color="#0ccfff"/></linearGradient>
+  </defs>
+  <path d="M740 820 C 760 740, 790 645, 845 560 S 980 380, 1115 270" stroke="url(#goldRoad)" stroke-width="16" fill="none" opacity=".92" filter="url(#gGlow)" stroke-linecap="round"/>
+  <path d="M860 820 C 885 745, 935 650, 995 572 S 1088 420, 1220 330" stroke="url(#goldRoad)" stroke-width="10" fill="none" opacity=".72" filter="url(#gGlow)" stroke-linecap="round"/>
+  <path d="M800 820 C 825 742, 855 652, 918 565 S 1033 400, 1168 295" stroke="url(#blueLine)" stroke-width="3" fill="none" opacity=".85" filter="url(#gGlow)" stroke-linecap="round"/>
+</svg></div>
+<div class="scene-buildings"><div class="block b1"></div><div class="block b2"></div><div class="block b3"></div><div class="block b4"></div></div>
+<div class="brand">TRIP <b>VISION</b> DIGITAL<small><span class="line"></span>FREE DRIVE</small></div>
+<div class="compass" id="heading">N ↑<small>GPS VYPNUTA</small><svg viewBox="0 0 120 44"><path d="M10 32 Q60 6 110 32" fill="none" stroke="#14d4ff" stroke-opacity=".8" stroke-width="2"/><path d="M60 35 L60 16" stroke="#9fe9ff" stroke-width="3"/><path d="M52 24 L60 12 L68 24" fill="#c9f4ff"/></svg></div>
+<div class="hud left">
+  <div><span class="speed" id="speed">54</span> <span class="unit">km/h</span></div>
+  <div class="line"></div>
+  <div class="place" id="place"><span class="pin"></span>Turnov</div>
+</div>
+<div class="hud right">
+  <div><span class="alt" id="alt">245</span> <span class="unit">m n. m.</span></div>
+  <div class="line"></div>
+  <div class="bottomrow"><span id="distance">12,4 km</span><span class="sep">|</span><span id="duration">00:14</span></div>
+  <div class="tiny" id="fps">— FPS</div>
+</div>
+<div id="carWrap">
+<svg viewBox="0 0 210 220" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+<linearGradient id="bodyG" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f7fbff"/><stop offset=".45" stop-color="#a3b7c4"/><stop offset="1" stop-color="#d8e3ea"/></linearGradient>
+<linearGradient id="glassG" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#132a40"/><stop offset="1" stop-color="#0b1622"/></linearGradient>
+</defs>
+<ellipse cx="105" cy="184" rx="84" ry="24" fill="none" stroke="#61ddff" stroke-opacity=".92" stroke-width="3"/>
+<ellipse cx="105" cy="179" rx="56" ry="12" fill="#071829" fill-opacity=".72"/>
+<path d="M43 119 L50 61 Q56 34 77 29 L133 29 Q154 34 160 61 L167 119 L167 158 Q105 178 43 158 Z" fill="url(#bodyG)" stroke="#d7f4ff" stroke-width="2.5"/>
+<path d="M58 86 L66 53 Q69 43 84 43 L126 43 Q141 43 144 53 L152 86 Z" fill="url(#glassG)" stroke="#8eb4c5" stroke-width="2"/>
+<path d="M53 120 Q105 130 157 120 L155 144 Q105 157 55 144 Z" fill="#5f7586" stroke="#b7d5e4" stroke-width="2"/>
+<path d="M50 117 L85 123 L84 132 L48 128Z M160 117 L125 123 L126 132 L162 128Z" fill="#ff3f56" stroke="#ff95a1" stroke-width="1.6"/>
+<path d="M90 126 L120 126" stroke="#ff5368" stroke-width="3.5"/>
+<path d="M48 149 Q105 166 162 149 L162 158 Q105 176 48 158Z" fill="#2d3e4d" stroke="#bfd6e2" stroke-width="1.8"/>
+<rect x="80" y="147" width="50" height="13" rx="2" fill="#ebf4f8"/>
+<text x="105" y="156" fill="#1d3346" font-size="10" font-weight="bold" text-anchor="middle">TAYRON</text>
+<path d="M43 140 L32 140 L32 160 L46 160 M167 140 L178 140 L178 160 L164 160" fill="#081421"/>
+</svg>
+</div>
+<button class="reveal-settings" id="settings" type="button" aria-expanded="false">⚙ Nastavení</button>
+<div class="panel" id="panel">
+  <h4>TRIP VISION · V1.5</h4>
+  <div class="row"><button id="flat">2D</button><button id="real">1×</button><button id="vision" class="on">Vision 3×</button></div>
+  <div class="row"><button id="contours" class="on">Vrstevnice: zap.</button><button id="demo">Ukázka</button><button id="follow">Sledovat</button><button id="gps">Zapnout GPS</button></div>
+  <div class="row"><div class="pill" id="contourstate">Načítání DEM</div></div>
+</div>
+<div class="status"><div class="pill">DIGITAL SCENE REBUILD</div><div class="pill" id="gpspill">GPS vypnuta</div><div class="msg" id="message">Mapa se připravuje…</div></div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-contour@0.0.7/dist/index.min.js"></script>
+<script>
+const $=id=>document.getElementById(id); let map, marker, watchId=null, startTime=null, km=12.4, lastHeading=25, following=true, lastXY=[15.1701,50.5838];
+let terrainReady=false, terrainMode='vision', terrainError=false, contourReady=false, contoursEnabled=true, contourError=false, fps=0, lastFrame=performance.now(), elapsed=14*60;
+function msg(t){$('message').textContent=t}
+function fmtNum(n){return (Math.round(n*10)/10).toFixed(1).replace('.',',')}
+function formatClock(s){s=Math.max(0,Math.round(s));const m=Math.floor(s/60), sec=s%60; return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')}
+function updateCompass(h){const dirs=['N','NE','E','SE','S','SW','W','NW'];let d=dirs[Math.round((((h%360)+360)%360)/45)%8];$('heading').childNodes[0].textContent=d+' ↑';}
+function buildHorizon(){
+  const svg=$('horizonSvg'); const w=1600,h=420; let html='';
+  html += '<defs><filter id="hGlow"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+  const base=[250,240,230,220,214,205,198,186,177,168,160,154,150,147,144,143,146,150,158,165,174,182,188,194,201,209,216,222,230,236,244,252];
+  for(let j=0;j<9;j++){
+    let d='M 0 '+(base[0]+j*17);
+    for(let i=0;i<base.length;i++){
+      const x=i*(w/(base.length-1));
+      const y=base[i]+Math.sin((i*.7)+(j*.9))*8 + j*15 + (j>4? (i%5===0?3:0):0);
+      d += ' L '+x.toFixed(1)+' '+y.toFixed(1);
+    }
+    html += '<path d="'+d+'" fill="none" stroke="'+(j<2?'#88eeff':'#29d0ff')+'" stroke-opacity="'+(j<2?'.95':(0.35+((8-j)*.05)).toFixed(2))+'" stroke-width="'+(j<2?2.2:1.3)+'" filter="url(#hGlow)" />';
+  }
+  const peaks=[['Ostrý vrch',741,495,180],['Kozákov',744,900,132],['Tábor',678,1260,176]];
+  for(const p of peaks){
+    html += '<line x1="'+p[2]+'" y1="'+(p[3]-4)+'" x2="'+p[2]+'" y2="'+(p[3]-38)+'" stroke="#9eedff" stroke-width="1.5" stroke-opacity=".95"/>';
+    html += '<circle cx="'+p[2]+'" cy="'+(p[3]-1)+'" r="4" fill="#c8fbff"/>';
+    html += '<text x="'+p[2]+'" y="'+(p[3]-54)+'" text-anchor="middle" fill="#e9fdff" style="font: 17px Arial;">'+p[0]+'</text>';
+    html += '<text x="'+p[2]+'" y="'+(p[3]-32)+'" text-anchor="middle" fill="#d4efff" style="font: 14px Arial;">'+p[1]+' m</text>';
+  }
+  svg.innerHTML=html;
+}
+function terrainButtons(){for(const [id,m] of [['flat','flat'],['real','real'],['vision','vision']]){const b=$(id); if(!b)continue; b.classList.toggle('on',terrainMode===m); b.disabled=!terrainReady&&m!=='flat';}}
+function contourControls(){const b=$('contours'); b.disabled=!contourReady; b.textContent=contoursEnabled?'Vrstevnice: zap.':'Vrstevnice: vyp.'; b.classList.toggle('on',contoursEnabled); $('contourstate').textContent=contourError?'Vrstevnice nedostupné':contourReady?'DEM izolinie':'Načítání DEM';}
+function setTerrainMode(mode){if(!map)return; if(mode==='flat'){map.setTerrain(null); terrainMode='flat'; terrainButtons(); msg('Terén vypnutý · 2D záložní režim'); return;} if(!terrainReady){msg('Výšková data nejsou připravena'); return;} try{ map.setTerrain({source:'vision-dem',exaggeration:mode==='vision'?3:1}); terrainMode=mode; terrainButtons(); msg(mode==='vision'?'Vision 3× aktivní':'Reálné převýšení 1×'); } catch(e){ terrainError=true; terrainMode='flat'; map.setTerrain(null); terrainButtons(); msg('Nelze zapnout terén: '+e.message);} }
+function initializeTerrain(){try{ map.addSource('vision-dem',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,maxzoom:13,encoding:'terrarium',attribution:'Terrain data: Mapzen / AWS Open Data'}); terrainReady=true; terrainButtons(); setTerrainMode('vision'); initializeContours(); } catch(e){terrainError=true; terrainReady=false; terrainButtons(); msg('DEM není dostupný: '+e.message);} }
+function initializeContours(){ if(!window.mlcontour || typeof window.mlcontour.DemSource!=='function'){contourError=true; contoursEnabled=false; contourControls(); msg('Vrstevnice se nenačetly; pokračuji bez nich'); return;} try{ const source=new window.mlcontour.DemSource({url:'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',encoding:'terrarium',maxzoom:13,worker:true,cacheSize:60,timeoutMs:10000}); source.setupMaplibre(maplibregl); map.addSource('vision-contour-source',{type:'vector',tiles:[source.contourProtocolUrl({thresholds:{8:[200,1000],10:[100,500],11:[50,250],12:[40,200],13:[20,100],14:[20,100],15:[10,50]},contourLayer:'contours',elevationKey:'ele',levelKey:'level'})],maxzoom:15}); map.addLayer({id:'vision-contours',type:'line',source:'vision-contour-source','source-layer':'contours',layout:{visibility:'visible','line-join':'round','line-cap':'round'},paint:{'line-color':['match',['get','level'],1,'#85ebff','#55c5f0'],'line-width':['interpolate',['linear'],['zoom'],10,0.85,15,1.6,17,2.1],'line-opacity':['interpolate',['linear'],['zoom'],9,0.30,13,0.58,16,0.72]}}); contourReady=true; contourControls(); msg('Holografické vrstevnice aktivní'); } catch(e){ contourError=true; contoursEnabled=false; contourReady=false; contourControls(); msg('Vrstevnice nelze zapnout: '+e.message);} }
+function toggleContours(){ if(!map || !contourReady) return; try{ contoursEnabled=!contoursEnabled; map.setLayoutProperty('vision-contours','visibility',contoursEnabled?'visible':'none'); contourControls(); msg(contoursEnabled?'Vrstevnice zapnuté · sleduj FPS':'Vrstevnice vypnuté'); } catch(e){ contourError=true; contourReady=false; contoursEnabled=false; contourControls(); msg('Chyba vrstevnic: '+e.message);} }
+function styleVision(){ const layers=map.getStyle()?.layers||[]; for(const l of layers){ const id=l.id.toLowerCase(); try{ if(l.type==='background') map.setPaintProperty(l.id,'background-color','#03101c'); if(l.type==='fill'){ if(/water|river|lake|ocean/.test(id)) map.setPaintProperty(l.id,'fill-color','#0b2940'); else if(/park|forest|wood|grass|landuse|vegetation/.test(id)) map.setPaintProperty(l.id,'fill-color','#0a202e'); else if(/building/.test(id)) map.setPaintProperty(l.id,'fill-color','#10314b'); else if(/land|residential|industrial|background/.test(id)) map.setPaintProperty(l.id,'fill-color','#061827'); } if(l.type==='fill-extrusion'){ map.setPaintProperty(l.id,'fill-extrusion-color','#123a58'); map.setPaintProperty(l.id,'fill-extrusion-opacity',.38); } if(l.type==='line'){ if(/motorway|trunk|primary/.test(id)){ map.setPaintProperty(l.id,'line-color','#e7b95f'); map.setPaintProperty(l.id,'line-width',['interpolate',['linear'],['zoom'],10,1.2,14,2.8,17,6]); map.setPaintProperty(l.id,'line-opacity',.96); } else if(/secondary|tertiary|road|street|highway/.test(id)){ map.setPaintProperty(l.id,'line-color','#2b6e95'); map.setPaintProperty(l.id,'line-width',['interpolate',['linear'],['zoom'],10,.7,14,1.8,17,3.2]); map.setPaintProperty(l.id,'line-opacity',.88); } else if(/water|river|stream/.test(id)){ map.setPaintProperty(l.id,'line-color','#2ab1e2'); map.setPaintProperty(l.id,'line-opacity',.8);} else if(/boundary|admin/.test(id)) map.setPaintProperty(l.id,'line-opacity',.08);} if(l.type==='symbol'){ if(/poi|housenumber|transit|airport|bus|railway|road-number|shop|amenity/.test(id)) map.setLayoutProperty(l.id,'visibility','none'); else if(/place|city|town|village/.test(id)){ if(map.getPaintProperty(l.id,'text-color')!==undefined) map.setPaintProperty(l.id,'text-color','#9fd7ee'); } else if(/road/.test(id)) map.setLayoutProperty(l.id,'visibility','none'); } } catch(e){} }
+ const building=layers.find(l=>/building/.test(l.id.toLowerCase()) && ['fill','fill-extrusion'].includes(l.type)); if(building){ try{ map.addLayer({id:'vision-building-outline',type:'line',source:building.source,'source-layer':building['source-layer'],filter:building.filter,paint:{'line-color':'#6edcff','line-width':['interpolate',['linear'],['zoom'],13,.5,16,1.5,18,2.2],'line-opacity':.55}});}catch(e){} }
+}
+function makeMarker(){ let e=document.createElement('div'); e.style.width='1px'; e.style.height='1px'; return e; }
+function cameraFor(k){ return k>=95?{zoom:14.8,pitch:71}:k>=55?{zoom:15.4,pitch:70}:{zoom:16.2,pitch:69}; }
+function applyView(xy,heading,speed){ if(!map) return; const cam=cameraFor(speed||0); map.easeTo({center:xy,bearing:heading ?? map.getBearing(),zoom:cam.zoom,pitch:cam.pitch,offset:[0,Math.round(window.innerHeight*0.19)],duration:700}); updateCompass(heading??map.getBearing()); }
+function updateHud(speed,alt,place){ $('speed').textContent=(speed==null?'—':Math.round(speed)); $('alt').textContent=(alt==null?'—':Math.round(alt)); if(place) $('place').innerHTML='<span class="pin"></span>'+place; $('distance').textContent=fmtNum(km)+' km'; $('duration').textContent=formatClock(elapsed); $('fps').textContent=fps+' FPS'; }
+function stopGPS(){ if(watchId!==null){ navigator.geolocation.clearWatch(watchId); watchId=null;} $('gps').textContent='Zapnout GPS'; $('heading').querySelector('small').textContent='GPS VYPNUTA'; $('gpspill').textContent='GPS vypnuta'; }
+function reverseGeocodeLite(lng,lat){ const places=[{n:'Turnov',x:15.1701,y:50.5838,r:.12},{n:'Praha',x:14.4208,y:50.0880,r:.2},{n:'Brno',x:16.607,y:49.195,r:.18},{n:'Liberec',x:15.056,y:50.767,r:.15}]; for(const p of places){ if(Math.hypot(lng-p.x,lat-p.y)<p.r) return p.n; } return 'Aktuální poloha'; }
+function tick(ts){ const dt=Math.min(.05,(ts-lastFrame)/1000); lastFrame=ts; if(startTime){ elapsed=(Date.now()-startTime)/1000; km+=Math.max(0,dt*0.018); } fps=Math.round(1/Math.max(dt,0.016)); $('fps').textContent=fps+' FPS'; requestAnimationFrame(tick);} requestAnimationFrame(tick);
+buildHorizon();
+map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:lastXY,zoom:16.2,pitch:69,bearing:25,maxPitch:80,attributionControl:true,hash:false});
+map.on('load',()=>{ styleVision(); initializeTerrain(); marker=new maplibregl.Marker({element:makeMarker(),anchor:'center'}).setLngLat(lastXY).addTo(map); applyView(lastXY,25,54); msg('Mapa připravena · digital scene preview'); updateHud(54,245,'Turnov'); });
+map.on('error',e=>{ const m=e.error?.message||'chyba dat'; if(/contour|protocol|isoline/i.test(m)){ contourError=true; contourControls(); msg('Vrstevnice: '+m); } else if(/terrain|terrarium|elevation-tiles|vision-dem/i.test(m)){ terrainError=true; msg('Terén: '+m); }});
+$('settings').onclick=()=>{const open=!$('panel').classList.contains('open'); $('panel').classList.toggle('open',open); $('settings').setAttribute('aria-expanded',String(open));};
+$('flat').onclick=()=>setTerrainMode('flat'); $('real').onclick=()=>setTerrainMode('real'); $('vision').onclick=()=>setTerrainMode('vision'); $('contours').onclick=toggleContours; contourControls(); terrainButtons();
+$('gps').onclick=()=>{ if(watchId!==null){ stopGPS(); msg('GPS vypnuta'); return; } if(!navigator.geolocation){ msg('GPS není k dispozici'); return; } following=true; startTime=Date.now(); $('gps').textContent='Vypnout GPS'; $('heading').querySelector('small').textContent='ČEKÁM NA GPS'; $('gpspill').textContent='Čekám na GPS'; msg('Čekám na polohu…'); watchId=navigator.geolocation.watchPosition(pos=>{ const c=pos.coords; const xy=[c.longitude,c.latitude]; lastXY=xy; const k=(c.speed||0)*3.6; const alt=c.altitude??245; lastHeading=(c.heading!=null && !Number.isNaN(c.heading))?c.heading:lastHeading; marker?.setLngLat(xy); updateHud(k,alt,reverseGeocodeLite(xy[0],xy[1])); $('heading').querySelector('small').textContent='GPS AKTIVNÍ'; $('gpspill').textContent='GPS aktivní'; if(following) applyView(xy,lastHeading,k); },e=>{ msg('GPS: '+e.message); stopGPS(); },{enableHighAccuracy:true,maximumAge:1000,timeout:15000}); };
+$('demo').onclick=()=>{ stopGPS(); following=false; startTime=null; km=12.4; elapsed=14*60; lastHeading=25; lastXY=[15.1701,50.5838]; marker?.setLngLat(lastXY); updateHud(54,245,'Turnov'); applyView(lastXY,25,54); msg('Ukázka Turnov'); };
+$('follow').onclick=()=>{ following=!following; $('follow').classList.toggle('on',following); msg(following?'Režim sledování zapnut':'Režim sledování vypnut'); if(following) applyView(lastXY,lastHeading,54); };
+window.addEventListener('resize',()=>buildHorizon());
+</script>
+</body>
+</html>
