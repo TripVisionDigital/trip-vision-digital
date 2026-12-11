@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#030b17"><title>Trip Vision Digital V1.3 HOLOGRAPHIC TEST</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+:root{color-scheme:dark;--cyan:#65c8f5;--gold:#e4b764;--red:#ff4050}*{box-sizing:border-box}body{margin:0;background:#030b17;color:#dceefa;font:15px system-ui,Arial,sans-serif}#map{position:fixed;inset:0}.shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(3,11,23,.66),transparent 25%,transparent 66%,rgba(3,11,23,.82));z-index:1}.brand{position:fixed;top:max(14px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));z-index:2;font-weight:700;letter-spacing:1.5px;font-size:clamp(13px,2.4vw,23px);text-shadow:0 2px 6px #000}.brand b{color:var(--red)}.brand small{display:block;color:#9ac8ef;font-size:10px;letter-spacing:2.5px;margin-top:3px}.compass{position:fixed;right:max(18px,env(safe-area-inset-right));top:max(15px,env(safe-area-inset-top));z-index:2;text-align:right;font-size:18px}.compass small{display:block;color:#a8c9da;font-size:10px;letter-spacing:1px}.stats{position:fixed;bottom:max(66px,calc(env(safe-area-inset-bottom) + 60px));z-index:2;pointer-events:none;text-shadow:0 2px 9px #000}.stats.left{left:max(18px,env(safe-area-inset-left))}.stats.right{right:max(18px,env(safe-area-inset-right));text-align:right}.speed{font-size:clamp(31px,6vw,58px);font-weight:300}.units{font-size:12px;color:#bdd2e2}.place{letter-spacing:1px;font-size:12px}.muted{color:#9bc0d6;font-size:12px}.toolbar{position:fixed;bottom:max(10px,env(safe-area-inset-bottom));left:12px;right:12px;z-index:3;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.toolbar button{border:1px solid #37536a;background:#102840dd;color:#e5f4ff;padding:11px 14px;border-radius:9px;font-size:13px;cursor:pointer}.toolbar button.on{border-color:var(--gold);color:var(--gold)}#message{font-size:11px;color:#cae2ee;background:#071727bf;border-radius:7px;padding:8px 10px;max-width:44vw}.toolbar button:disabled{opacity:.45}.terrainpanel{position:fixed;top:64px;right:14px;z-index:4;background:#071727df;border:1px solid #34516a;border-radius:10px;padding:10px;display:flex;align-items:center;gap:6px;max-width:65vw}.terrainpanel button{background:#102840;color:#dceefa;border:1px solid #37536a;border-radius:6px;padding:8px 10px;font-size:12px}.terrainpanel button.on{border-color:#e4b764;color:#e4b764}.terrainpanel small{color:#9bc0d6}.terrainpanel{flex-wrap:wrap;justify-content:flex-end}.terrainpanel .break{flex-basis:100%;height:0}.terrainpanel button:disabled{opacity:.45}.car{width:53px;height:76px;position:relative;filter:drop-shadow(0 3px 4px #000);transform:translateY(-13px)}.car svg{width:100%;height:100%}.maplibregl-control-container{display:none}@media(max-width:550px){.stats{bottom:83px}.toolbar button{padding:9px}#message{max-width:100%;order:5;flex-basis:100%}}
+</style></head><body>
+<div id="map"></div><div class="shade"></div><div class="brand">TRIP <b>VISION</b> DIGITAL<small>FREE DRIVE · V1.3 HOLOGRAPHIC TEST</small></div><div class="compass" id="heading">N ↑<small>GPS VYPNUTA</small></div>
+<div class="stats left"><span class="speed" id="speed">—</span> <span class="units">km/h</span><div class="place" id="place">PRAHA · DEMO</div></div><div class="stats right"><div><span id="alt">—</span> <span class="units">m n. m.</span></div><div class="muted"><span id="distance">0,0</span> km · <span id="duration">00:00</span></div><div class="muted" id="fps">— FPS</div></div>
+<div class="terrainpanel"><small>TERÉN</small><button id="flat" class="on">2D</button><button id="real">1×</button><button id="vision">Vision 3×</button><span class="break"></span><small>HORIZONT</small><button id="contours" disabled>Vrstevnice: vyp.</button><small id="contourstate">Načítání</small></div><div class="toolbar"><button id="gps">Zapnout GPS</button><button id="demo">Ukázka Praha</button><button id="recenter">Sledovat</button><span id="message" role="status">Načítám mapu…</span></div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),msg=t=>$('message').textContent=t;
+let map,marker,watchId=null,following=true,tripM=0,tripStart=null,lastPoint=null,lastHeading=null,lastGpsTs=0;
+let terrainReady=false,terrainMode="flat",terrainError=false;
+let contourReady=false,contoursEnabled=false,contourError=false;
+const kmh=ms=>Number.isFinite(ms)?Math.max(0,Math.round(ms*3.6)):null;
+const rad=Math.PI/180;
+function distanceM(a,b){const lat1=a[1]*rad,lat2=b[1]*rad,dLat=(b[1]-a[1])*rad,dLng=(b[0]-a[0])*rad;const h=Math.sin(dLat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLng/2)**2;return 6371000*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h))}
+function showTrip(){const t=tripStart===null?0:Math.floor((Date.now()-tripStart)/1000);$('duration').textContent=String(Math.floor(t/3600)).padStart(2,'0')+':'+String(Math.floor(t%3600/60)).padStart(2,'0');$('distance').textContent=(tripM/1000).toFixed(1).replace('.',',')}
+function makeCar(){let e=document.createElement('div');e.className='car';e.innerHTML='<svg viewBox="0 0 53 76" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><ellipse cx="26.5" cy="61" rx="25" ry="13" fill="none" stroke="#65c8f5" stroke-opacity=".7"/><path d="M13 21 L19 7 Q26 3 34 7 L40 21 L40 49 Q26 59 13 49 Z" fill="#bdcbd3" stroke="#e9f4f9" stroke-width="1.5"/><path d="M17 20 L21 10 L32 10 L36 20Z" fill="#15314b"/><path d="M15 42 L23 43 L23 46 L15 45Z M38 42 L30 43 L30 46 L38 45Z" fill="#ff4050"/></svg>';return e}
+function styleVision(){const style=map.getStyle();if(!style)return;for(const l of style.layers){try{const id=l.id.toLowerCase();if(l.type==='background')map.setPaintProperty(l.id,'background-color','#071328');if(l.type==='fill'&&/water/.test(id))map.setPaintProperty(l.id,'fill-color','#0c2943');if(l.type==='fill'&&/park|landuse|grass|wood|forest/.test(id))map.setPaintProperty(l.id,'fill-color','#0d2635');if(l.type==='fill'&&/building/.test(id))map.setPaintProperty(l.id,'fill-color','#153956');if(l.type==='fill-extrusion'){map.setPaintProperty(l.id,'fill-extrusion-color','#235778');map.setPaintProperty(l.id,'fill-extrusion-opacity',.69)}if(l.type==='line'&&/road|street|highway|motorway|trunk|primary/.test(id))map.setPaintProperty(l.id,'line-color',/motorway|trunk|primary/.test(id)?'#e4b764':'#4a8fbc')}catch(e){/* unsupported layer property */}}
+}
+// V1.2 je izolovaný technologický test: setTerrain() zvyšuje VŠECHEN povrch,
+// nikoliv jen vzdálené kopce. Selektivní 3× v dálce bude samostatná další fáze.
+function terrainButtons(){for(const [id,m] of [['flat','flat'],['real','real'],['vision','vision']]){const b=$(id);b.classList.toggle('on',terrainMode===m);b.disabled=!terrainReady&&m!=='flat'}}
+function setTerrainMode(mode){
+  if(!map)return;
+  if(mode==='flat'){map.setTerrain(null);terrainMode='flat';msg('Terén vypnutý · záložní režim');terrainButtons();return}
+  if(!terrainReady){msg('Výšková data nejsou připravena');return}
+  try {map.setTerrain({source:'vision-dem',exaggeration:mode==='vision'?3:1});terrainMode=mode;terrainButtons();msg(mode==='vision'?'Vision 3× · test celého terénu':'Reálné převýšení 1×');}
+  catch(e){terrainError=true;terrainMode='flat';map.setTerrain(null);terrainButtons();msg('Nelze vykreslit terén: '+e.message)}
+}
+function initializeTerrain(){
+  try{
+    map.addSource('vision-dem',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,maxzoom:13,encoding:'terrarium',attribution:'Terrain data: Mapzen / AWS Open Data'});
+    terrainReady=true;terrainButtons();
+    msg('Mapa připravena · zvol 1× nebo Vision 3×');
+    initializeContours();
+  }catch(e){terrainError=true;terrainReady=false;terrainButtons();msg('DEM není dostupný: '+e.message)}
+}
+// Generování vrstevnic z reálných DEM dlaždic. Volitelné kvůli měření výkonu.
+// Vrstva zatím kreslí vrstevnice přes celý viditelný terén. Selektivní vzdálené
+// maskování a skutečná geometrická LOD nejsou v této testovací verzi implementovány.
+function contourControls(){
+  const b=$('contours');b.disabled=!contourReady;
+  b.textContent=contoursEnabled?'Vrstevnice: zap.':'Vrstevnice: vyp.';
+  b.classList.toggle('on',contoursEnabled);
+  $('contourstate').textContent=contourError?'Nedostupné':contourReady?'DEM izolinie':'Načítání';
+}
+function initializeContours(){
+  if(!window.mlcontour || typeof window.mlcontour.DemSource!=='function'){
+    contourError=true;contourControls();msg('Mapa připravena · plugin vrstevnic nelze načíst');return;
+  }
+  try{
+    const source=new window.mlcontour.DemSource({
+      url:'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+      encoding:'terrarium',maxzoom:13,worker:true,cacheSize:60,timeoutMs:10000
+    });
+    source.setupMaplibre(maplibregl);
+    map.addSource('vision-contour-source',{
+      type:'vector',tiles:[source.contourProtocolUrl({
+        thresholds:{8:[200,1000],10:[100,500],11:[50,250],12:[40,200],13:[20,100],14:[20,100],15:[10,50]},
+        contourLayer:'contours',elevationKey:'ele',levelKey:'level'
+      })],maxzoom:15
+    });
+    map.addLayer({id:'vision-contours',type:'line',source:'vision-contour-source',
+      'source-layer':'contours',layout:{visibility:'none','line-join':'round','line-cap':'round'},
+      paint:{'line-color':['match',['get','level'],1,'#80e1ff','#53b4dc'],
+        'line-width':['interpolate',['linear'],['zoom'],10,0.6,15,1.15,17,1.6],
+        'line-opacity':['interpolate',['linear'],['zoom'],9,0.18,13,0.32,16,0.43]}}
+    );
+    contourReady=true;contourControls();
+  }catch(e){contourError=true;contourReady=false;contourControls();msg('Vrstevnice nelze zapnout: '+e.message)}
+}
+function toggleContours(){
+ if(!map || !contourReady)return;
+ try{contoursEnabled=!contoursEnabled;
+ map.setLayoutProperty('vision-contours','visibility',contoursEnabled?'visible':'none');
+ contourControls();msg(contoursEnabled?'Holografické vrstevnice aktivní · sleduj FPS':'Vrstevnice vypnuty · porovnej FPS');
+ }catch(e){contoursEnabled=false;contourError=true;contourReady=false;contourControls();msg('Chyba vrstevnic: '+e.message)}
+}
+$('contours').onclick=toggleContours;
+contourControls();
+function cameraFor(k){return k>=95?{zoom:14.5,pitch:58}:k>=55?{zoom:15.5,pitch:60}:{zoom:16.5,pitch:60}}
+try{
+if(!window.maplibregl)throw Error('MapLibre nelze načíst');
+map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:[14.42076,50.08804],zoom:16.5,pitch:60,bearing:25,maxPitch:80,attributionControl:true});
+map.on('load',()=>{styleVision();initializeTerrain();marker=new maplibregl.Marker({element:makeCar(),anchor:'center',rotationAlignment:'map'}).setLngLat(map.getCenter()).addTo(map);msg('Mapa připravena · ukázka Praha')});
+map.on('error',e=>{const message=e.error?.message||'chyba dat';if(/contour|protocol|isoline/i.test(message)){contourError=true;msg('Vrstevnice: '+message+' · lze je vypnout')}else if(/terrain|terrarium|elevation-tiles|vision-dem/i.test(message)){terrainError=true;msg('Výšková data: '+message+' · můžeš přepnout na 2D')}else msg('Mapa: '+message)});
+map.on('dragstart',()=>{following=false});map.on('rotatestart',e=>{if(e.originalEvent)following=false});map.on('zoomstart',e=>{if(e.originalEvent)following=false});
+let frames=0,stamp=performance.now();map.on('render',()=>{frames++;const now=performance.now();if(now-stamp>1500){$('fps').textContent=Math.round(frames*1000/(now-stamp))+' FPS*';stamp=now;frames=0}});
+}catch(e){msg('Chyba mapy: '+e.message)}
+function stopGPS(){if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}$('gps').textContent='Zapnout GPS';$('heading').querySelector('small').textContent='GPS VYPNUTA'}
+$('flat').onclick=()=>setTerrainMode('flat');$('real').onclick=()=>setTerrainMode('real');$('vision').onclick=()=>setTerrainMode('vision');terrainButtons();
+$('gps').onclick=()=>{if(watchId!==null){stopGPS();msg('GPS vypnuta');return}if(!navigator.geolocation){msg('GPS není k dispozici');return}following=true;msg('Čekám na polohu…');watchId=navigator.geolocation.watchPosition(pos=>{
+const c=pos.coords,xy=[c.longitude,c.latitude],k=kmh(c.speed),accuracy=c.accuracy;
+if(!Number.isFinite(c.longitude)||!Number.isFinite(c.latitude))return;
+if(tripStart===null)tripStart=Date.now();if(lastPoint&&accuracy<=50&&lastPoint.accuracy<=50){const dm=distanceM(lastPoint.xy,xy);if(dm>5&&dm<Math.max(70,(Date.now()-lastPoint.t)/1000*65))tripM+=dm}
+lastPoint={xy,accuracy,t:Date.now()};lastGpsTs=Date.now();$('speed').textContent=k===null?'—':k;$('alt').textContent=Number.isFinite(c.altitude)?Math.round(c.altitude):'—';$('place').textContent='AKTUÁLNÍ POLOHA';
+$('heading').querySelector('small').textContent='GPS ±'+Math.round(accuracy)+' m';if(Number.isFinite(c.heading)&&c.speed>1.3)lastHeading=c.heading;
+if(lastHeading!==null)$('heading').firstChild.textContent=Math.round(lastHeading)+'° ↑';
+marker?.setLngLat(xy);if(following&&map){const cam=cameraFor(k||0);map.easeTo({center:xy,bearing:lastHeading??map.getBearing(),zoom:cam.zoom,pitch:cam.pitch,duration:Math.min(800,Math.max(200,1000-(Date.now()-lastGpsTs)))})}
+msg('GPS aktivní · přesnost '+Math.round(accuracy)+' m');showTrip();
+},e=>{msg('GPS: '+e.message);stopGPS()},{enableHighAccuracy:true,maximumAge:1000,timeout:15000});$('gps').textContent='Vypnout GPS'};
+$('demo').onclick=()=>{stopGPS();following=false;lastHeading=null;$('speed').textContent='—';$('alt').textContent='—';$('place').textContent='PRAHA · DEMO';map?.easeTo({center:[14.42076,50.08804],bearing:25,pitch:60,zoom:16.5,duration:1800});marker?.setLngLat([14.42076,50.08804]);msg('Demo Praha · GPS vypnuta')};
+$('recenter').onclick=()=>{following=true;const xy=lastPoint?.xy;if(xy&&map){map.easeTo({center:xy,duration:700});msg('Sleduji aktuální polohu')}else msg('Nejprve zapni GPS')};
+setInterval(showTrip,1000);document.addEventListener('visibilitychange',()=>{if(document.hidden)map?.stop()});
+</script></body></html>
