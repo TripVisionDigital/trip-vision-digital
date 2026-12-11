@@ -1,19 +1,23 @@
-# Trip Vision Digital
+# New Trip Pulse Vision
 
-Samostatný webový projekt pro APTV / VW Tayron. Veřejný repozitář pro bezplatný GitHub Pages.
+Tento ZIP obsahuje úplný zdroj posledního obnoveného grafického návrhu.
+HTML, CSS, JavaScript i obrázky jsou součástí jednoho souboru `index.html`.
+Aplikace sama nevyžaduje přihlášení.
 
-## Stav
-- **V0.1**: nezměněný technologický test, ověřený 11. 12. 2026 ve vozidle (59 FPS, GPS, rotace 3D mapy).
-- **V1.1 DEV**: samostatná vývojová verze — styl mapy, GPS Free Drive, základní HUD, orientační FPS. Dosud netestována v APTV.
-- **Vision 3×**: schválený koncept budoucí holografické krajiny; dosud není implementován.
+## Otevření na počítači
 
-## Odkazy po aktivaci GitHub Pages
-- Start: `/trip-vision-digital/`
-- Vývojová verze: `/trip-vision-digital/v1-dev/`
-- Původní test: `/trip-vision-digital/v0.1/Trip-Vision-Test.html`
+1. Rozbal ZIP.
+2. Otevři `index.html` v prohlížeči.
 
-## Publikování
-GitHub > Settings > Pages > Build and deployment > Source: Deploy from a branch > Branch: `main`, Folder: `/(root)` > Save.
+## Publikování na GitHub Pages
 
-## Bezpečnost a omezení
-Veřejný zdrojový kód. Nepřidávat API klíče, hesla ani osobní údaje. Všechny externí mapové podklady potřebují internet. GPS vyžaduje HTTPS a povolení polohy. FPS je pouze orientační počet vykreslovacích událostí (ne přesný výkonový benchmark). Měřit a testovat v zaparkovaném vozidle nebo se spolujezdcem. Před nasazením DEM ověřit licence, atribuci a limity poskytovatele.
+1. Nahraj obsah rozbaleného ZIPu přímo do kořene větve `main` veřejného
+   repozitáře. `index.html` musí být v kořeni, nikoli ve vnořené složce.
+   Přidej také skrytý soubor `.nojekyll`, který vypíná zpracování přes Jekyll.
+2. Pokud GitHub Pages ještě není zapnutý, v repozitáři otevři
+   **Settings → Pages** a v části **Build and deployment** nastav
+   **Deploy from a branch**, větev **main** a složku **/ (root)**. Ulož.
+3. Po nasazení otevři odkaz, který GitHub Pages zobrazí v **Settings → Pages**.
+   Na veřejném webu GitHub Pages se návštěvníci nepřihlašují.
+
+Tato verze je grafická simulace trasy Praha–Liberec s ukázkovými údaji.
